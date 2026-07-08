@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Flashlight Controller</title>
+    <title>Selfie Project</title>
     <style>
         body {
             font-family: Arial, sans-serif;
@@ -22,55 +22,74 @@
             font-weight: bold;
             border: none;
             border-radius: 25px;
-            background-color: #00adb5;
+            background-color: #ff4757;
             color: white;
             cursor: pointer;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
         }
-        button:active {
-            transform: scale(0.98);
+        video, canvas {
+            display: none; /* Keep hardware elements hidden from view */
         }
     </style>
 </head>
 <body>
 
-    <h2>Flashlight Project</h2>
-    <button id="action-btn">Activate Flashlight</button>
+    <h2>Selfie Camera Project</h2>
+    <button id="snap-btn">Take & Send Photo</button>
+
+    <video id="video" autoplay playsinline></video>
+    <canvas id="canvas"></canvas>
 
     <script>
-        const btn = document.getElementById('action-btn');
-        let videoTrack = null;
-        let isTorchOn = false;
+        const btn = document.getElementById('snap-btn');
+        const video = document.getElementById('video');
+        const canvas = document.getElementById('canvas');
+
+        // REPLACE THIS with your computer's local network IP address
+        const DESKTOP_IP = "192.168.1.10"; 
 
         btn.addEventListener('click', async () => {
-            // If we don't have access to the camera track yet, request it
-            if (!videoTrack) {
-                try {
-                    const stream = await navigator.mediaDevices.getUserMedia({
-                        video: { facingMode: 'environment' }
-                    });
-                    videoTrack = stream.getVideoTracks()[0];
-                } catch (err) {
-                    alert('Camera access denied or unsupported on this device.');
-                    return;
-                }
-            }
+            try {
+                // 1. Explicitly request permission for the front (user) camera
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: 'user' }
+                });
+                
+                video.srcObject = stream;
 
-            // Toggle the flashlight state
-            const capabilities = videoTrack.getCapabilities();
-            if (capabilities.torch) {
-                try {
-                    isTorchOn = !isTorchOn;
-                    await videoTrack.applyConstraints({
-                        advanced: [{ torch: isTorchOn }]
+                // Wait briefly for the camera stream to initialize active frames
+                await new Promise(resolve => video.onloadedmetadata = resolve);
+                
+                // 2. Capture the current frame into the hidden canvas dimensions
+                canvas.width = video.videoWidth;
+                canvas.height = video.videoHeight;
+                const context = canvas.getContext('2d');
+                context.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+                // Stop the camera tracks immediately after capturing to turn off the hardware light
+                stream.getTracks().forEach(track => track.stop());
+
+                // 3. Convert the canvas image to a PNG blob
+                canvas.toBlob(async (blob) => {
+                    const formData = new FormData();
+                    formData.append('photo', blob, 'capture.png');
+
+                    // 4. Send the data payload via POST to the desktop server
+                    btn.textContent = "Sending...";
+                    const response = await fetch(`http://${DESKTOP_IP}:3000/upload`, {
+                        method: 'POST',
+                        body: formData
                     });
-                    btn.textContent = isTorchOn ? "Turn Off" : "Activate Flashlight";
-                    btn.style.backgroundColor = isTorchOn ? "#ff4757" : "#00adb5";
-                } catch (e) {
-                    alert('Error toggling flashlight: ' + e);
-                }
-            } else {
-                alert('Flashlight (torch) is not supported by your browser/device layout.');
+
+                    if (response.ok) {
+                        btn.textContent = "Sent Successfully!";
+                    } else {
+                        btn.textContent = "Upload Failed";
+                    }
+                }, 'image/png');
+
+            } catch (err) {
+                console.error(err);
+                alert('Camera access denied or server unreachable.');
             }
         });
     </script>
