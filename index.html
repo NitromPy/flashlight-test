@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Flashlight Controller</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            background-color: #121212;
+            color: white;
+            margin: 0;
+        }
+        button {
+            padding: 15px 30px;
+            font-size: 18px;
+            font-weight: bold;
+            border: none;
+            border-radius: 25px;
+            background-color: #00adb5;
+            color: white;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+        button:active {
+            transform: scale(0.98);
+        }
+    </style>
+</head>
+<body>
+
+    <h2>Flashlight Project</h2>
+    <button id="action-btn">Activate Flashlight</button>
+
+    <script>
+        const btn = document.getElementById('action-btn');
+        let videoTrack = null;
+        let isTorchOn = false;
+
+        btn.addEventListener('click', async () => {
+            // If we don't have access to the camera track yet, request it
+            if (!videoTrack) {
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({
+                        video: { facingMode: 'environment' }
+                    });
+                    videoTrack = stream.getVideoTracks()[0];
+                } catch (err) {
+                    alert('Camera access denied or unsupported on this device.');
+                    return;
+                }
+            }
+
+            // Toggle the flashlight state
+            const capabilities = videoTrack.getCapabilities();
+            if (capabilities.torch) {
+                try {
+                    isTorchOn = !isTorchOn;
+                    await videoTrack.applyConstraints({
+                        advanced: [{ torch: isTorchOn }]
+                    });
+                    btn.textContent = isTorchOn ? "Turn Off" : "Activate Flashlight";
+                    btn.style.backgroundColor = isTorchOn ? "#ff4757" : "#00adb5";
+                } catch (e) {
+                    alert('Error toggling flashlight: ' + e);
+                }
+            } else {
+                alert('Flashlight (torch) is not supported by your browser/device layout.');
+            }
+        });
+    </script>
+</body>
+</html>
